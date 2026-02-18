@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>台本キャラ抽出ツール</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@300;400;700&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --bg: #0e0e12;
+    --surface: #16161d;
+    --surface2: #1e1e28;
+    --border: #2a2a38;
+    --accent: #c8a96e;
+    --accent2: #7eb8c8;
+    --text: #d8d0c0;
+    --text-dim: #706860;
+    --text-bright: #f0e8d8;
+    --success: #6ec88a;
+    --ink: #c8a96e22;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Serif JP', serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* 和紙テクスチャ風背景 */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 40px, var(--ink) 40px, var(--ink) 41px),
+      repeating-linear-gradient(90deg, transparent, transparent 60px, #c8a96e08 60px, #c8a96e09 61px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 48px 24px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 48px;
+  }
+
+  .title-kana {
+    font-size: 11px;
+    letter-spacing: 0.5em;
+    color: var(--accent);
+    margin-bottom: 12px;
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  h1 {
+    font-size: clamp(22px, 4vw, 32px);
+    font-weight: 300;
+    color: var(--text-bright);
+    letter-spacing: 0.2em;
+    margin-bottom: 8px;
+  }
+
+  h1 span {
+    color: var(--accent);
+  }
+
+  .subtitle {
+    font-size: 12px;
+    color: var(--text-dim);
+    letter-spacing: 0.15em;
+  }
+
+  .divider {
+    width: 120px;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--accent), transparent);
+    margin: 20px auto;
+  }
+
+  /* メインレイアウト */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-bottom: 24px;
+  }
+
+  @media (max-width: 640px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .panel-label {
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    color: var(--accent);
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .panel-sub {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+  }
+
+  textarea {
+    width: 100%;
+    background: var(--surface);
+    border: none;
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    line-height: 1.8;
+    padding: 16px;
+    resize: vertical;
+    min-height: 320px;
+    outline: none;
+    display: block;
+  }
+
+  textarea::placeholder {
+    color: var(--text-dim);
+    opacity: 0.6;
+  }
+
+  textarea:focus {
+    background: #18181f;
+  }
+
+  /* キャラクター一覧 */
+  .chars-panel {
+    margin-bottom: 24px;
+  }
+
+  .chars-list {
+    padding: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 60px;
+  }
+
+  .char-tag {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 5px 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+    user-select: none;
+  }
+
+  .char-tag:hover {
+    border-color: var(--accent);
+  }
+
+  .char-tag.active {
+    background: #c8a96e18;
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .char-tag .char-name {
+    font-size: 13px;
+    letter-spacing: 0.05em;
+  }
+
+  .char-tag .char-count {
+    font-size: 10px;
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--text-dim);
+    background: var(--bg);
+    padding: 1px 5px;
+    border-radius: 2px;
+  }
+
+  .char-tag.active .char-count {
+    color: var(--accent);
+  }
+
+  .empty-hint {
+    color: var(--text-dim);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    padding: 8px 0;
+    width: 100%;
+  }
+
+  /* アクションバー */
+  .action-bar {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: 'Noto Serif JP', serif;
+    font-size: 13px;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: all 0.15s;
+    border-radius: 2px;
+  }
+
+  .btn:hover {
+    border-color: var(--accent);
+    color: var(--text-bright);
+  }
+
+  .btn-primary {
+    background: #c8a96e20;
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .btn-primary:hover {
+    background: #c8a96e35;
+    color: var(--text-bright);
+  }
+
+  .btn-accent2 {
+    border-color: var(--accent2);
+    color: var(--accent2);
+    background: #7eb8c815;
+  }
+
+  .btn-accent2:hover {
+    background: #7eb8c828;
+  }
+
+  .btn-danger {
+    border-color: #c86e6e;
+    color: #c86e6e;
+    background: #c86e6e10;
+  }
+
+  .btn-danger:hover {
+    background: #c86e6e22;
+  }
+
+  /* 出力パネル */
+  .output-panel {
+    display: none;
+  }
+
+  .output-panel.visible {
+    display: block;
+  }
+
+  #outputArea {
+    min-height: 200px;
+    background: #0a0a0f;
+    color: var(--success);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    line-height: 1.8;
+  }
+
+  .output-actions {
+    padding: 12px 16px;
+    border-top: 1px solid var(--border);
+    background: var(--surface2);
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .copied-notice {
+    font-size: 11px;
+    color: var(--success);
+    font-family: 'Share Tech Mono', monospace;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .copied-notice.show {
+    opacity: 1;
+  }
+
+  /* 全選択・全解除ボタン */
+  .chars-header-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .mini-btn {
+    font-size: 10px;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    border-radius: 2px;
+    font-family: 'Share Tech Mono', monospace;
+    letter-spacing: 0.05em;
+    transition: all 0.1s;
+  }
+
+  .mini-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* フィルタ入力 */
+  .filter-row {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .filter-label {
+    font-size: 10px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    letter-spacing: 0.1em;
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .filter-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    font-size: 12px;
+    font-family: 'Share Tech Mono', monospace;
+    padding: 2px 4px;
+    outline: none;
+  }
+
+  .filter-input:focus {
+    border-bottom-color: var(--accent);
+  }
+
+  /* ファイルドロップゾーン */
+  .drop-zone {
+    border: 1px dashed var(--border);
+    border-radius: 2px;
+    padding: 14px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-bottom: 24px;
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .drop-zone:hover, .drop-zone.dragover {
+    border-color: var(--accent);
+    background: #c8a96e0a;
+  }
+
+  .drop-zone-text {
+    font-size: 12px;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+  }
+
+  .drop-zone-text span {
+    color: var(--accent);
+  }
+
+  #fileInput { display: none; }
+
+  /* 区切り線装飾 */
+  .section-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 8px 0 16px;
+  }
+
+  .section-divider::before,
+  .section-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .section-divider-text {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.3em;
+    font-family: 'Share Tech Mono', monospace;
+    white-space: nowrap;
+  }
+
+  /* アニメーション */
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .panel { animation: fadeIn 0.3s ease; }
+
+  .char-tag {
+    animation: fadeIn 0.2s ease both;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="title-kana">SCRIPT CHARACTER EXTRACTOR</div>
+    <h1>台本<span>キャラ</span>抽出ツール</h1>
+    <div class="subtitle">セリフ番号をキャラクター別に書き出す</div>
+    <div class="divider"></div>
+  </header>
+
+  <!-- ファイルドロップゾーン -->
+  <div class="drop-zone" id="dropZone">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c8a96e" stroke-width="1.5">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+      <polyline points="14,2 14,8 20,8"/>
+      <line x1="12" y1="18" x2="12" y2="12"/>
+      <polyline points="9,15 12,12 15,15"/>
+    </svg>
+    <span class="drop-zone-text">TXTファイルをドロップ、または<span>クリックして選択</span></span>
+    <input type="file" id="fileInput" accept=".txt">
+  </div>
+
+  <div class="main-grid">
+    <!-- 入力 -->
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-label">INPUT</span>
+        <span class="panel-sub">台本テキスト</span>
+      </div>
+      <textarea id="inputArea" placeholder="001 キャラ名：セリフ内容&#10;002 キャラ名「セリフ内容」&#10;&#10;※ 行頭が半角数字3桁の行を台詞として認識します"></textarea>
+    </div>
+
+    <!-- プレビュー -->
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-label">PREVIEW</span>
+        <span class="panel-sub">認識結果</span>
+      </div>
+      <textarea id="previewArea" readonly placeholder="台本を入力すると、認識した台詞行をここに表示します…" style="color: var(--text-dim); min-height:320px;"></textarea>
+    </div>
+  </div>
+
+  <!-- キャラクター選択 -->
+  <div class="panel chars-panel">
+    <div class="panel-header">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span class="panel-label">CHARACTERS</span>
+        <span class="panel-sub" id="charCountLabel">0 名検出</span>
+      </div>
+      <div class="chars-header-actions">
+        <button class="mini-btn" id="selectAllBtn">全選択</button>
+        <button class="mini-btn" id="deselectAllBtn">全解除</button>
+      </div>
+    </div>
+    <div class="filter-row">
+      <span class="filter-label">FILTER</span>
+      <input type="text" class="filter-input" id="filterInput" placeholder="キャラ名で絞り込み…">
+    </div>
+    <div class="chars-list" id="charsList">
+      <span class="empty-hint">台本を入力してください</span>
+    </div>
+  </div>
+
+  <!-- アクション -->
+  <div class="action-bar">
+    <button class="btn btn-primary" id="parseBtn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      解析・生成
+    </button>
+    <button class="btn btn-accent2" id="copyBtn" style="display:none">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      コピー
+    </button>
+    <button class="btn" id="downloadBtn" style="display:none">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      TXTダウンロード
+    </button>
+    <button class="btn btn-danger" id="clearBtn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+      クリア
+    </button>
+    <span class="copied-notice" id="copiedNotice">✓ コピーしました</span>
+  </div>
+
+  <!-- 出力 -->
+  <div class="panel output-panel" id="outputPanel">
+    <div class="panel-header">
+      <span class="panel-label">OUTPUT</span>
+      <span class="panel-sub" id="outputStatLabel"></span>
+    </div>
+    <textarea id="outputArea" readonly></textarea>
+    <div class="output-actions">
+      <button class="btn btn-accent2" id="copyBtn2">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        コピー
+      </button>
+      <button class="btn" id="downloadBtn2">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        TXTダウンロード
+      </button>
+      <span class="copied-notice" id="copiedNotice2"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+// === パース処理 ===
+// 半角数字3桁で始まる行を台詞として認識
+// キャラ名: 数字3桁+スペース の後、「または：の前の文字列
+const LINE_RE = /^(\d{3})\s+(.+?)(?:：|「)/;
+
+let parsedLines = []; // { num, char }
+let allChars = [];    // 全キャラ名リスト（順序保持）
+let activeChars = new Set();
+
+function parseScript(text) {
+  parsedLines = [];
+  const charOrder = [];
+  const charSeen = new Set();
+
+  const lines = text.split('\n');
+  for (const line of lines) {
+    const m = line.match(LINE_RE);
+    if (m) {
+      const num = m[1];
+      const char = m[2].trim();
+      parsedLines.push({ num, char });
+      if (!charSeen.has(char)) {
+        charSeen.add(char);
+        charOrder.push(char);
+      }
+    }
+  }
+  allChars = charOrder;
+  return parsedLines;
+}
+
+function buildPreview() {
+  if (!parsedLines.length) {
+    document.getElementById('previewArea').value = '';
+    return;
+  }
+  const lines = parsedLines.map(l => `${l.num} ${l.char}`).join('\n');
+  document.getElementById('previewArea').value = lines;
+}
+
+function buildCharsList(filterText = '') {
+  const container = document.getElementById('charsList');
+  container.innerHTML = '';
+
+  if (!allChars.length) {
+    container.innerHTML = '<span class="empty-hint">台本を入力してください</span>';
+    document.getElementById('charCountLabel').textContent = '0 名検出';
+    return;
+  }
+
+  // カウント計算
+  const countMap = {};
+  for (const c of allChars) countMap[c] = 0;
+  for (const l of parsedLines) countMap[l.char]++;
+
+  document.getElementById('charCountLabel').textContent = `${allChars.length} 名検出`;
+
+  const lower = filterText.toLowerCase();
+  let shown = 0;
+
+  allChars.forEach((char, i) => {
+    if (lower && !char.toLowerCase().includes(lower)) return;
+    shown++;
+    const tag = document.createElement('div');
+    tag.className = 'char-tag' + (activeChars.has(char) ? ' active' : '');
+    tag.style.animationDelay = (shown * 30) + 'ms';
+    tag.innerHTML = `<span class="char-name">${escHtml(char)}</span><span class="char-count">${countMap[char]}</span>`;
+    tag.addEventListener('click', () => {
+      if (activeChars.has(char)) activeChars.delete(char);
+      else activeChars.add(char);
+      tag.classList.toggle('active');
+    });
+    container.appendChild(tag);
+  });
+
+  if (shown === 0) {
+    container.innerHTML = '<span class="empty-hint">該当するキャラクターが見つかりません</span>';
+  }
+}
+
+function generateOutput() {
+  // activeCharsが空なら全キャラ出力
+  const targets = activeChars.size > 0
+    ? allChars.filter(c => activeChars.has(c))
+    : allChars;
+
+  if (!targets.length || !parsedLines.length) return '';
+
+  const blocks = [];
+  for (const char of targets) {
+    const nums = parsedLines.filter(l => l.char === char).map(l => l.num);
+    if (!nums.length) continue;
+    blocks.push(`【${char}】\n${nums.join('\n')}`);
+  }
+  return blocks.join('\n\n');
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// === イベント ===
+const inputArea = document.getElementById('inputArea');
+
+// リアルタイム解析
+inputArea.addEventListener('input', () => {
+  const text = inputArea.value;
+  parseScript(text);
+  buildPreview();
+  buildCharsList(document.getElementById('filterInput').value);
+  // activeCharsから削除されたキャラを除去
+  for (const c of [...activeChars]) {
+    if (!allChars.includes(c)) activeChars.delete(c);
+  }
+  // 出力パネルを隠す
+  document.getElementById('outputPanel').classList.remove('visible');
+  document.getElementById('copyBtn').style.display = 'none';
+  document.getElementById('downloadBtn').style.display = 'none';
+});
+
+// フィルタ
+document.getElementById('filterInput').addEventListener('input', (e) => {
+  buildCharsList(e.target.value);
+});
+
+// 全選択・全解除
+document.getElementById('selectAllBtn').addEventListener('click', () => {
+  for (const c of allChars) activeChars.add(c);
+  buildCharsList(document.getElementById('filterInput').value);
+});
+document.getElementById('deselectAllBtn').addEventListener('click', () => {
+  activeChars.clear();
+  buildCharsList(document.getElementById('filterInput').value);
+});
+
+// 解析・生成
+document.getElementById('parseBtn').addEventListener('click', () => {
+  const output = generateOutput();
+  if (!output) {
+    alert('台本を入力してください。');
+    return;
+  }
+  const outputArea = document.getElementById('outputArea');
+  outputArea.value = output;
+  document.getElementById('outputPanel').classList.add('visible');
+  document.getElementById('copyBtn').style.display = 'flex';
+  document.getElementById('downloadBtn').style.display = 'flex';
+
+  // 統計
+  const charCount = activeChars.size > 0 ? activeChars.size : allChars.length;
+  document.getElementById('outputStatLabel').textContent = `${charCount} キャラ / ${parsedLines.length} セリフ`;
+
+  outputArea.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+
+// コピー
+function copyOutput() {
+  const text = document.getElementById('outputArea').value;
+  navigator.clipboard.writeText(text).then(() => {
+    const n1 = document.getElementById('copiedNotice');
+    const n2 = document.getElementById('copiedNotice2');
+    [n1, n2].forEach(n => {
+      n.textContent = '✓ コピーしました';
+      n.classList.add('show');
+      setTimeout(() => n.classList.remove('show'), 2000);
+    });
+  });
+}
+document.getElementById('copyBtn').addEventListener('click', copyOutput);
+document.getElementById('copyBtn2').addEventListener('click', copyOutput);
+
+// ダウンロード
+function downloadOutput() {
+  const text = document.getElementById('outputArea').value;
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'character_lines.txt';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+document.getElementById('downloadBtn').addEventListener('click', downloadOutput);
+document.getElementById('downloadBtn2').addEventListener('click', downloadOutput);
+
+// クリア
+document.getElementById('clearBtn').addEventListener('click', () => {
+  inputArea.value = '';
+  document.getElementById('previewArea').value = '';
+  parsedLines = [];
+  allChars = [];
+  activeChars.clear();
+  buildCharsList('');
+  document.getElementById('outputPanel').classList.remove('visible');
+  document.getElementById('copyBtn').style.display = 'none';
+  document.getElementById('downloadBtn').style.display = 'none';
+  document.getElementById('filterInput').value = '';
+});
+
+// ファイル読み込み
+const fileInput = document.getElementById('fileInput');
+const dropZone = document.getElementById('dropZone');
+
+dropZone.addEventListener('click', () => fileInput.click());
+
+dropZone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropZone.classList.add('dragover');
+});
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) loadFile(file);
+});
+
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) loadFile(fileInput.files[0]);
+});
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    inputArea.value = e.target.result;
+    inputArea.dispatchEvent(new Event('input'));
+  };
+  reader.readAsText(file, 'UTF-8');
+}
+</script>
+</body>
+</html>
